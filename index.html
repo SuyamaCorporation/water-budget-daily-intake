@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1日の水分収支 ダッシュボード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes fill-up { from { height: 0%; } to { height: var(--target-h); } }
+  .bar-fill { animation: fill-up 0.6s ease-out forwards; }
+</style>
+</head>
+<body class="bg-gray-950 text-white min-h-screen">
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <div class="text-center mb-8">
+    <h1 class="text-4xl font-bold text-blue-400 mb-2">💧 1日の水分収支 ダッシュボード</h1>
+    <p class="text-gray-400">飲んだ量と排出量を記録して水分バランスを管理しよう</p>
+    <div class="text-sm text-gray-500 mt-1" id="today-date"></div>
+  </div>
+
+  <!-- 目標設定 -->
+  <div class="bg-gray-800 rounded-2xl p-4 mb-6 flex flex-wrap gap-4 items-center justify-between">
+    <div class="flex items-center gap-3">
+      <label class="text-sm text-gray-400" for="body-weight">体重:</label>
+      <input type="number" id="body-weight" value="65" min="30" max="150" class="w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center" onchange="updateGoal()" aria-label="体重(kg)">
+      <span class="text-gray-400">kg</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="text-sm text-gray-400">目標:</span>
+      <input type="number" id="goal-ml" value="2000" min="500" max="5000" step="100" class="w-24 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center" onchange="renderAll()" aria-label="目標水分量(mL)">
+      <span class="text-gray-400">mL</span>
+    </div>
+    <div class="text-sm text-gray-400">（体重×30mL = <span id="recommended-ml" class="text-blue-400 font-bold">1950</span>mL 推奨）</div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+    <!-- 摂取入力 -->
+    <div class="bg-gray-800 rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-blue-300 mb-4">📥 摂取記録</h2>
+      <div class="space-y-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">💧</span>
+          <span class="flex-1 text-sm">水・ミネラルウォーター</span>
+          <input type="number" data-drink="water" data-mult="1.0" value="0" min="0" max="3000" step="50" class="drink-input w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="水の摂取量(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🍵</span>
+          <span class="flex-1 text-sm">お茶・ハーブティー</span>
+          <input type="number" data-drink="tea" data-mult="0.95" value="0" min="0" max="2000" step="50" class="drink-input w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="お茶の摂取量(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl">☕</span>
+          <span class="flex-1 text-sm">コーヒー（利尿あり）</span>
+          <input type="number" data-drink="coffee" data-mult="0.85" value="0" min="0" max="2000" step="50" class="drink-input w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="コーヒーの摂取量(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🏃</span>
+          <span class="flex-1 text-sm">スポーツ飲料</span>
+          <input type="number" data-drink="sports" data-mult="1.0" value="0" min="0" max="2000" step="50" class="drink-input w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="スポーツ飲料の摂取量(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🍺</span>
+          <span class="flex-1 text-sm">アルコール（×0.8換算）</span>
+          <input type="number" data-drink="alcohol" data-mult="0.8" value="0" min="0" max="2000" step="50" class="drink-input w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="アルコールの摂取量(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🍜</span>
+          <span class="flex-1 text-sm">食事からの水分</span>
+          <input type="number" data-drink="food" data-mult="1.0" value="500" min="0" max="2000" step="50" class="drink-input w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="食事からの水分(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 排出入力 -->
+    <div class="bg-gray-800 rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-red-300 mb-4">📤 排出記録</h2>
+      <div class="space-y-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🚽</span>
+          <span class="flex-1 text-sm">尿</span>
+          <input type="number" id="urine-ml" value="0" min="0" max="5000" step="50" class="w-20 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white text-center text-sm" onchange="renderAll()" aria-label="尿の排出量(mL)">
+          <span class="text-xs text-gray-500">mL</span>
+        </div>
+        <div>
+          <div class="text-sm text-gray-400 mb-2">🏃 運動強度（発汗量推定）</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="setSweat('none',this)" class="sweat-btn px-2 py-2 rounded-xl border border-green-700 bg-green-700 text-xs" aria-pressed="true">😴 なし<br>約0mL</button>
+            <button onclick="setSweat('light',this)" class="sweat-btn px-2 py-2 rounded-xl border border-gray-600 text-xs hover:bg-yellow-700 transition" aria-pressed="false">🚶 軽い<br>約300mL</button>
+            <button onclick="setSweat('moderate',this)" class="sweat-btn px-2 py-2 rounded-xl border border-gray-600 text-xs hover:bg-orange-700 transition" aria-pressed="false">🏊 中程度<br>約700mL</button>
+            <button onclick="setSweat('intense',this)" class="sweat-btn px-2 py-2 rounded-xl border border-gray-600 text-xs hover:bg-red-700 transition" aria-pressed="false">🏋️ 激しい<br>約1000mL</button>
+            <button onclick="setSweat('extreme',this)" class="sweat-btn px-2 py-2 rounded-xl border border-gray-600 text-xs hover:bg-red-900 transition" aria-pressed="false">🔥 最高強度<br>約1500mL</button>
+          </div>
+          <div class="text-xs text-gray-500 mt-2">推定発汗量: <span id="sweat-ml" class="text-orange-400">0</span>mL</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 水分収支グラフ + サマリー -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+    <!-- バーグラフ -->
+    <div class="md:col-span-2 bg-gray-800 rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-blue-300 mb-4">📊 水分収支グラフ</h2>
+      <div class="flex items-end justify-center gap-8 h-48 mb-2">
+        <div class="flex flex-col items-center gap-2 flex-1">
+          <div class="text-sm text-blue-400 font-bold" id="intake-label">0mL</div>
+          <div class="w-full bg-gray-700 rounded-t-lg relative overflow-hidden" style="height:180px">
+            <div id="intake-bar" class="absolute bottom-0 w-full bg-blue-500 rounded-t-lg transition-all duration-700" style="height:0%"></div>
+            <div id="goal-line" class="absolute w-full border-t-2 border-dashed border-yellow-400" style="bottom:50%">
+              <span class="absolute -top-5 right-1 text-xs text-yellow-400">目標</span>
+            </div>
+          </div>
+          <div class="text-xs text-gray-400">実質摂取量</div>
+        </div>
+        <div class="flex flex-col items-center gap-2 flex-1">
+          <div class="text-sm text-red-400 font-bold" id="output-label">0mL</div>
+          <div class="w-full bg-gray-700 rounded-t-lg relative overflow-hidden" style="height:180px">
+            <div id="output-bar" class="absolute bottom-0 w-full bg-red-500 rounded-t-lg transition-all duration-700" style="height:0%"></div>
+          </div>
+          <div class="text-xs text-gray-400">排出量</div>
+        </div>
+        <div class="flex flex-col items-center gap-2 flex-1">
+          <div class="text-sm font-bold" id="balance-label">0mL</div>
+          <div class="w-full bg-gray-700 rounded-t-lg relative overflow-hidden" style="height:180px">
+            <div id="balance-bar" class="absolute bottom-0 w-full rounded-t-lg transition-all duration-700" style="height:0%"></div>
+          </div>
+          <div class="text-xs text-gray-400">収支バランス</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- サマリー -->
+    <div class="bg-gray-800 rounded-2xl p-6">
+      <h2 class="text-lg font-semibold mb-4">📋 本日のサマリー</h2>
+      <div class="space-y-3">
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-400">総摂取量</span>
+          <span class="text-blue-400 font-bold" id="sum-intake">0 mL</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-400">実質摂取量</span>
+          <span class="text-cyan-400 font-bold" id="sum-effective">0 mL</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-400">総排出量</span>
+          <span class="text-red-400 font-bold" id="sum-output">0 mL</span>
+        </div>
+        <div class="border-t border-gray-700 pt-2 flex justify-between text-sm">
+          <span class="text-gray-400">目標達成率</span>
+          <span class="font-bold" id="sum-pct">0%</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-400">残り必要量</span>
+          <span class="text-yellow-400 font-bold" id="sum-remaining">-</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-400">収支</span>
+          <span class="font-bold" id="sum-balance">0 mL</span>
+        </div>
+      </div>
+      <div class="mt-4">
+        <button onclick="saveToday()" class="w-full bg-blue-600 hover:bg-blue-500 py-2 rounded-xl text-sm font-semibold transition">💾 本日の記録を保存</button>
+        <div id="save-msg" class="hidden text-green-400 text-xs mt-1 text-center">✓ 保存しました</div>
+      </div>
+      <!-- 昨日比較 -->
+      <div id="yesterday-compare" class="hidden mt-3 text-xs text-gray-500 border-t border-gray-700 pt-2">
+        <div class="font-semibold text-gray-400 mb-1">昨日との比較</div>
+        <div id="yesterday-info"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let sweatAmount = 0;
+
+function setSweat(level, btn) {
+  const map = { none:0, light:300, moderate:700, intense:1000, extreme:1500 };
+  sweatAmount = map[level];
+  document.getElementById('sweat-ml').textContent = sweatAmount;
+  document.querySelectorAll('.sweat-btn').forEach(b => {
+    b.classList.remove('bg-green-700','bg-yellow-700','bg-orange-700','bg-red-700','bg-red-900');
+    b.setAttribute('aria-pressed','false');
+  });
+  const colorMap = { none:'bg-green-700', light:'bg-yellow-700', moderate:'bg-orange-700', intense:'bg-red-700', extreme:'bg-red-900' };
+  btn.classList.add(colorMap[level]);
+  btn.setAttribute('aria-pressed','true');
+  renderAll();
+}
+
+function updateGoal() {
+  const w = parseInt(document.getElementById('body-weight').value) || 65;
+  const rec = w * 30;
+  document.getElementById('recommended-ml').textContent = rec;
+  document.getElementById('goal-ml').value = rec;
+  renderAll();
+}
+
+function renderAll() {
+  const inputs = document.querySelectorAll('.drink-input');
+  let rawIntake = 0, effectiveIntake = 0;
+  inputs.forEach(inp => {
+    const val = parseInt(inp.value) || 0;
+    const mult = parseFloat(inp.dataset.mult);
+    rawIntake += val;
+    effectiveIntake += val * mult;
+  });
+  effectiveIntake = Math.round(effectiveIntake);
+
+  const urine = parseInt(document.getElementById('urine-ml').value) || 0;
+  const totalOutput = urine + sweatAmount;
+  const balance = effectiveIntake - totalOutput;
+  const goal = parseInt(document.getElementById('goal-ml').value) || 2000;
+  const pct = Math.min(Math.round((effectiveIntake / goal) * 100), 100);
+  const remaining = Math.max(0, goal - effectiveIntake);
+
+  document.getElementById('sum-intake').textContent = rawIntake + ' mL';
+  document.getElementById('sum-effective').textContent = effectiveIntake + ' mL';
+  document.getElementById('sum-output').textContent = totalOutput + ' mL';
+  document.getElementById('sum-pct').textContent = pct + '%';
+  document.getElementById('sum-pct').className = `font-bold ${pct >= 100 ? 'text-green-400' : pct >= 70 ? 'text-yellow-400' : 'text-red-400'}`;
+  document.getElementById('sum-remaining').textContent = remaining + ' mL';
+  const balanceEl = document.getElementById('sum-balance');
+  balanceEl.textContent = (balance >= 0 ? '+' : '') + balance + ' mL';
+  balanceEl.className = `font-bold ${balance >= 0 ? 'text-green-400' : 'text-red-400'}`;
+
+  // Bars
+  const maxVal = Math.max(goal * 1.2, effectiveIntake, totalOutput);
+  const intakeH = Math.min((effectiveIntake / maxVal) * 100, 100);
+  const outputH = Math.min((totalOutput / maxVal) * 100, 100);
+  const balanceH = Math.min((Math.abs(balance) / maxVal) * 100, 100);
+  const goalLineBottom = Math.min((goal / maxVal) * 100, 95);
+
+  document.getElementById('intake-bar').style.height = intakeH + '%';
+  document.getElementById('output-bar').style.height = outputH + '%';
+  document.getElementById('balance-bar').style.height = balanceH + '%';
+  document.getElementById('balance-bar').className = `absolute bottom-0 w-full rounded-t-lg transition-all duration-700 ${balance >= 0 ? 'bg-green-500' : 'bg-red-500'}`;
+  document.getElementById('goal-line').style.bottom = goalLineBottom + '%';
+
+  document.getElementById('intake-label').textContent = effectiveIntake + 'mL';
+  document.getElementById('output-label').textContent = totalOutput + 'mL';
+  document.getElementById('balance-label').textContent = (balance >= 0 ? '+' : '') + balance + 'mL';
+  document.getElementById('balance-label').className = `text-sm font-bold ${balance >= 0 ? 'text-green-400' : 'text-red-400'}`;
+}
+
+function saveToday() {
+  const today = new Date().toDateString();
+  const inputs = document.querySelectorAll('.drink-input');
+  let effectiveIntake = 0;
+  inputs.forEach(inp => {
+    effectiveIntake += (parseInt(inp.value) || 0) * parseFloat(inp.dataset.mult);
+  });
+  const urine = parseInt(document.getElementById('urine-ml').value) || 0;
+  const record = {
+    date: today,
+    effective: Math.round(effectiveIntake),
+    output: urine + sweatAmount,
+    goal: parseInt(document.getElementById('goal-ml').value)
+  };
+  const history = JSON.parse(localStorage.getItem('waterHistory') || '{}');
+  history[today] = record;
+  localStorage.setItem('waterHistory', JSON.stringify(history));
+  document.getElementById('save-msg').classList.remove('hidden');
+  setTimeout(() => document.getElementById('save-msg').classList.add('hidden'), 2000);
+  loadYesterday();
+}
+
+function loadYesterday() {
+  const hist = JSON.parse(localStorage.getItem('waterHistory') || '{}');
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yKey = yesterday.toDateString();
+  if (hist[yKey]) {
+    const y = hist[yKey];
+    document.getElementById('yesterday-compare').classList.remove('hidden');
+    document.getElementById('yesterday-info').innerHTML = `
+      <div>昨日摂取: ${y.effective}mL（目標${Math.round(y.effective/y.goal*100)}%）</div>
+      <div>昨日排出: ${y.output}mL</div>
+    `;
+  }
+}
+
+// Init
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('ja-JP', { year:'numeric', month:'long', day:'numeric' });
+loadYesterday();
+renderAll();
+</script>
+</body>
+</html>
